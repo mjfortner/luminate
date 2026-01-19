@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Course Monitor</title>
+    <style>
+        body { font-family: monospace; margin: 20px; background: #1a1a1a; color: #00ff00; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .success { background: #004400; }
+        .info { background: #004488; }
+        .warning { background: #884400; }
+        .error { background: #440000; }
+        button { padding: 10px 20px; margin: 5px; font-size: 16px; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Course Monitor (Same Domain)</h1>
+    
+    <div id="status" class="status info">Ready...</div>
+    
+    <button onclick="checkCourses()">Check Courses</button>
+    <button onclick="checkAuth()">Test Auth</button>
+    
+    <div id="results"></div>
+
+    <script>
+        function log(message, type = 'info') {
+            const div = document.getElementById('results');
+            const entry = document.createElement('div');
+            entry.className = `status ${type}`;
+            entry.innerHTML = message;
+            div.appendChild(entry);
+        }
+        
+        async function checkCourses() {
+            try {
+                // This should work because we're on the same domain
+                const response = await fetch('/api/courses', {
+                    credentials: 'include'  // Include cookies
+                });
+                
+                const data = await response.json();
+                log(`✅ Courses API Response: ${JSON.stringify(data, null, 2)}`, 'success');
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+        
+        async function checkAuth() {
+            try {
+                const response = await fetch('/api/debug/auth-test', {
+                    credentials: 'include'
+                });
+                
+                const data = await response.json();
+                log(`✅ Auth Test: ${JSON.stringify(data, null, 2)}`, 'success');
+            } catch (error) {
+                log(`❌ Auth Error: ${error.message}`, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

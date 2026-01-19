@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Docker
+Dockerfile
+.dockerignore
+
+# Development files
+*.log
+test_*.py
+.pytest_cache/
+
+# Local data (will be stored in Cloud Storage)
+courses.json
+user_progress.json
+logs/
+chroma_db/
+figures/
+
+# Environment file (secrets will be managed by Cloud Run)
+.env

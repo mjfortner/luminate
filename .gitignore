@@ -1,0 +1,27 @@
+# Node
+node_modules
+.next
+*.log
+
+# Python
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# ChromaDB persistent storage
+chroma_db/
+
+# Course data storage
+courses.json
+user_progress.json
+
+# Logs
+logs/
+
+# Environment files
+.env*
+!.env.example

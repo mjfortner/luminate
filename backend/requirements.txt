@@ -1,0 +1,32 @@
+cmake
+
+fastapi
+supabase>=2.7.0
+uvicorn
+python-multipart
+PyMuPDF
+docling>=2.0.0
+unstructured[pdf]>=0.18.0
+semchunk
+nltk>=3.8.0
+# spacy>=3.7.0  # Temporarily disabled - has issues with Python 3.13
+openai
+anthropic
+google-generativeai
+google-genai
+python-dotenv
+chromadb>=1.0.0  # Updated to support NumPy 2.0
+sentence-transformers>=2.5.0
+numpy>=1.24.0  # Compatible with existing compiled modules
+scikit-learn>=1.5.0
+posthog>=2.4.0,<6.0.0
+mistralai
+# Azure Document Intelligence for OCR (v4.0 with markdown support)
+azure-ai-documentintelligence>=1.0.0
+azure-ai-formrecognizer>=3.3.0  # Keep for fallback
+azure-identity>=1.15.0
+Pillow>=8.0.0
+google-cloud-storage>=2.10.0
+
+# onnx==1.17.0        # builds fine with cmake on Py 3.12
+# iopath==0.1.10

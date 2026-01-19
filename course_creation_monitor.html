@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Course Creation Monitor</title>
+    <style>
+        body { font-family: monospace; margin: 20px; background: #1a1a1a; color: #00ff00; }
+        .status { padding: 10px; margin: 10px 0; border-radius: 5px; }
+        .success { background: #004400; }
+        .info { background: #004488; }
+        .warning { background: #884400; }
+        .error { background: #440000; }
+        button { padding: 10px 20px; margin: 5px; font-size: 16px; }
+        .course-list { border: 1px solid #555; padding: 15px; margin: 15px 0; }
+        .timestamp { color: #888; font-size: 12px; }
+        pre { white-space: pre-wrap; word-wrap: break-word; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Course Creation Monitor</h1>
+    
+    <div id="status" class="status info">
+        Ready to monitor course creation...
+    </div>
+    
+    <button onclick="checkCurrentStatus()">Check Current Status</button>
+    <button onclick="startMonitoring()">Start Monitoring (30s intervals)</button>
+    <button onclick="stopMonitoring()">Stop Monitoring</button>
+    <button onclick="createTestCourse()">Create Test Course</button>
+    <button onclick="clearLog()">Clear Log</button>
+    
+    <div class="course-list">
+        <h3>Current Courses:</h3>
+        <div id="course-list">Loading...</div>
+    </div>
+    
+    <div>
+        <h3>Monitoring Log:</h3>
+        <div id="log"></div>
+    </div>
+
+    <script>
+        let monitoringInterval = null;
+        let lastCourseCount = 0;
+        
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const entry = document.createElement('div');
+            entry.className = `status ${type}`;
+            entry.innerHTML = `<span class="timestamp">[${timestamp}]</span> ${message}`;
+            logDiv.insertBefore(entry, logDiv.firstChild);
+        }
+        
+        function updateStatus(message, type = 'info') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+        }
+        
+        async function checkCurrentStatus() {
+            try {
+                updateStatus('Checking current status...', 'info');
+                
+                // Get current course count
+                const response = await fetch('http://localhost:8000/api/debug/watch-course-count', {
+                    headers: getAuthHeaders()
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    lastCourseCount = data.course_count;
+                    updateStatus(`Current: ${data.course_count} courses for user ${data.user_id.substring(0, 8)}...`, 'success');
+                    
+                    // Update course list
+                    const courseListDiv = document.getElementById('course-list');
+                    if (data.course_summaries.length === 0) {
+                        courseListDiv.innerHTML = '<em>No courses found</em>';
+                    } else {
+                        courseListDiv.innerHTML = data.course_summaries.map(course => 
+                            `<div><strong>${course.title}</strong><br>
+                             <small>ID: ${course.id}</small><br>
+                             <small>Created: ${course.created_at}</small></div>`
+                        ).join('<hr>');
+                    }
+                    
+                    log(`✅ Found ${data.course_count} courses`, 'success');
+                } else {
+                    throw new Error(data.error || 'Unknown error');
+                }
+                
+            } catch (error) {
+                updateStatus(`Error: ${error.message}`, 'error');
+                log(`❌ Error checking status: ${error.message}`, 'error');
+            }
+        }
+        
+        function startMonitoring() {
+            if (monitoringInterval) {
+                log('⚠️ Monitoring already running', 'warning');
+                return;
+            }
+            
+            log('🚀 Starting course creation monitoring (every 30 seconds)', 'info');
+            updateStatus('Monitoring active...', 'success');
+            
+            // Check immediately
+            checkCurrentStatus();
+            
+            // Then check every 30 seconds
+            monitoringInterval = setInterval(async () => {
+                try {
+                    const response = await fetch('http://localhost:8000/api/debug/watch-course-count', {
+                        headers: getAuthHeaders()
+                    });
+                    const data = await response.json();
+                    
+                    if (data.status === 'success') {
+                        const newCount = data.course_count;
+                        
+                        if (newCount > lastCourseCount) {
+                            const added = newCount - lastCourseCount;
+                            log(`🎉 NEW COURSE DETECTED! Added ${added} course(s). Total: ${newCount}`, 'success');
+                            updateStatus(`Monitoring: ${newCount} courses (+${added} new)`, 'success');
+                            
+                            // Update course list
+                            checkCurrentStatus();
+                        } else if (newCount < lastCourseCount) {
+                            const removed = lastCourseCount - newCount;
+                            log(`🗑️ Course(s) removed: -${removed}. Total: ${newCount}`, 'warning');
+                            updateStatus(`Monitoring: ${newCount} courses (-${removed})`, 'warning');
+                        }
+                        
+                        lastCourseCount = newCount;
+                    }
+                } catch (error) {
+                    log(`❌ Monitoring error: ${error.message}`, 'error');
+                }
+            }, 30000);
+        }
+        
+        function stopMonitoring() {
+            if (monitoringInterval) {
+                clearInterval(monitoringInterval);
+                monitoringInterval = null;
+                log('🛑 Monitoring stopped', 'info');
+                updateStatus('Monitoring stopped', 'info');
+            } else {
+                log('⚠️ Monitoring was not running', 'warning');
+            }
+        }
+        
+        async function createTestCourse() {
+            try {
+                updateStatus('Creating test course...', 'info');
+                log('🧪 Creating test course...', 'info');
+                
+                const response = await fetch('http://localhost:8000/api/debug/simulate-course-creation/d8fb8e72-2d8e-44ff-8642-56ac1e7a2408');
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    log(`✅ Test course created successfully!<br>Course ID: ${data.course_id}<br>Title: ${data.created_course?.title}`, 'success');
+                    updateStatus('Test course created!', 'success');
+                    
+                    // Refresh the status
+                    setTimeout(checkCurrentStatus, 1000);
+                } else {
+                    throw new Error(data.error || 'Unknown error');
+                }
+            } catch (error) {
+                log(`❌ Failed to create test course: ${error.message}`, 'error');
+                updateStatus(`Error: ${error.message}`, 'error');
+            }
+        }
+        
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        function getAuthHeaders() {
+            // Try to get token from various locations
+            let token = null;
+            
+            try {
+                // Try Supabase session storage
+                const supabaseAuth = localStorage.getItem('supabase.auth.token') || sessionStorage.getItem('supabase.auth.token');
+                if (supabaseAuth && supabaseAuth !== 'no-token-found') {
+                    const parsed = JSON.parse(supabaseAuth);
+                    token = parsed.access_token;
+                }
+            } catch (e) {
+                console.error('Error parsing auth token:', e);
+            }
+            
+            if (!token) {
+                // Manual token input fallback
+                token = prompt('Please enter your Bearer token:');
+            }
+            
+            return token ? { 'Authorization': `Bearer ${token}` } : {};
+        }
+        
+        // Initialize on page load
+        window.onload = function() {
+            checkCurrentStatus();
+        };
+        
+        // Auto-cleanup on page unload
+        window.onbeforeunload = function() {
+            stopMonitoring();
+        };
+    </script>
+</body>
+</html>
