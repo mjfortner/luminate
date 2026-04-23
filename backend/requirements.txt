@@ -6,7 +6,7 @@ uvicorn
 python-multipart
 PyMuPDF
 docling>=2.0.0
-unstructured[pdf]>=0.18.0
+unstructured>=0.18.0
 semchunk
 nltk>=3.8.0
 # spacy>=3.7.0  # Temporarily disabled - has issues with Python 3.13
