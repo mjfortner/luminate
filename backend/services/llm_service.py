@@ -59,8 +59,8 @@ def call_openai_llm(model: str, prompt: str, response_format: str = "json_object
         if not api_key:
             raise Exception("OPENAI_API_KEY environment variable not set")
         
-        # Use longer timeout for content generation tasks
-        timeout = 120.0 if any(x in model for x in ["gpt-4.1", "gpt-4o"]) and schema_type == "content" else 20.0
+        # Use longer timeout for large GPT-4.1/4o calls (structure extraction and content generation both send large prompts)
+        timeout = 120.0 if any(x in model for x in ["gpt-4.1", "gpt-4o"]) else 20.0
         client = OpenAI(api_key=api_key, timeout=timeout)
         
         # Determine system message and response format
