@@ -1364,7 +1364,16 @@ async def generate_course(
     try:
         user_id = user["user_id"]
         user_jwt = user.get("jwt")
-        
+
+        # Tester quota: 1 course per user
+        from services.progress_service import count_user_courses_async
+        existing_count = await count_user_courses_async(user_id, jwt=user_jwt)
+        if existing_count >= 1:
+            raise HTTPException(
+                status_code=403,
+                detail="Tester quota reached: each account can generate one course. Delete your existing course to create a new one."
+            )
+
         # Create and register the cancellable task
         task = asyncio.create_task(_generate_course_task(
             files, progress_id, file_priorities, user_instructions, user_id, user_jwt
@@ -1402,18 +1411,26 @@ async def list_courses(user: dict = Depends(require_auth)):
     
     return {"courses": list(courses.values())}
 
+@router.get("/api/courses/gallery")
+async def list_gallery_courses(user: dict = Depends(require_auth)):
+    """List anonymized metadata for all courses (shared tester gallery)"""
+    from services.progress_service import get_gallery_courses_async
+    user_jwt = user.get("jwt")
+    courses = await get_gallery_courses_async(jwt=user_jwt)
+    return {"courses": courses}
+
+
 @router.get("/api/courses/{course_id}")
 async def get_course(course_id: str, user: dict = Depends(require_auth)):
-    """Get a specific course by ID (user-specific)"""
-    from services.progress_service import get_user_course_async
-    
-    user_id = user["user_id"]
+    """Get a specific course by ID (any authenticated user can read, gallery-enabled)"""
+    from services.progress_service import get_course_by_id_async
+
     user_jwt = user.get("jwt")
-    course = await get_user_course_async(user_id, course_id, jwt=user_jwt)
-    
+    course = await get_course_by_id_async(course_id, jwt=user_jwt)
+
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
-    
+
     return {"course_data": course["data"]}
 
 
@@ -1425,8 +1442,9 @@ async def delete_course(course_id: str, user: dict = Depends(require_auth)):
     
     try:
         user_id = user["user_id"]
-        success = await delete_user_course_async(user_id, course_id)
-        
+        user_jwt = user.get("jwt")
+        success = await delete_user_course_async(user_id, course_id, jwt=user_jwt)
+
         if not success:
             raise HTTPException(status_code=404, detail="Course not found")
         
@@ -1454,15 +1472,16 @@ async def rename_course(course_id: str, title_update: dict, user: dict = Depends
     
     try:
         user_id = user["user_id"]
+        user_jwt = user.get("jwt")
         new_title = title_update.get("title", "").strip()
         if not new_title:
             raise HTTPException(status_code=400, detail="Title cannot be empty")
-        
+
         # Update using user-specific course update function
         success = await update_user_course_async(user_id, course_id, {
             "title": new_title,
             "data.course_title": new_title  # Also update nested course title
-        })
+        }, jwt=user_jwt)
         
         if not success:
             raise HTTPException(status_code=404, detail="Course not found")

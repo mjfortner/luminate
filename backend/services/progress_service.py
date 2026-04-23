@@ -115,6 +115,49 @@ def get_user_course(user_id: str, course_id: str) -> Optional[Dict[str, Any]]:
     
     return None
 
+async def count_user_courses_async(user_id: str, jwt: Optional[str] = None) -> int:
+    """Count courses belonging to a user (for quota enforcement)"""
+    if USE_SUPABASE:
+        try:
+            return await supabase_service.count_user_courses(user_id, jwt=jwt)
+        except Exception as e:
+            print(f"❌ Supabase error counting courses, falling back to JSON: {e}")
+    user_courses = (await get_user_courses_async(user_id, jwt=jwt)).get("courses", {})
+    return len(user_courses)
+
+
+async def get_gallery_courses_async(jwt: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return anonymized metadata for all courses (shared tester gallery)"""
+    if USE_SUPABASE:
+        try:
+            return await supabase_service.get_gallery_courses(jwt=jwt)
+        except Exception as e:
+            print(f"❌ Supabase error loading gallery, falling back to JSON: {e}")
+    all_courses = load_courses().get("courses", {})
+    return [
+        {
+            "id": c["id"],
+            "title": c.get("title", "Untitled"),
+            "created_at": c.get("created_at"),
+            "sections_count": c.get("sections_count", 0),
+            "subsections_count": c.get("subsections_count", 0),
+        }
+        for c in all_courses.values()
+        if isinstance(c, dict)
+    ]
+
+
+async def get_course_by_id_async(course_id: str, jwt: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Get any course by ID regardless of owner (gallery reads)"""
+    if USE_SUPABASE:
+        try:
+            return await supabase_service.get_course_by_id(course_id, jwt=jwt)
+        except Exception as e:
+            print(f"❌ Supabase error fetching course, falling back to JSON: {e}")
+    all_courses = load_courses().get("courses", {})
+    return all_courses.get(course_id)
+
+
 async def get_user_course_async(user_id: str, course_id: str, jwt: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Get a specific course belonging to a user (async version)"""
     if USE_SUPABASE:
@@ -176,11 +219,11 @@ def update_user_course(user_id: str, course_id: str, updates: Dict[str, Any]) ->
     save_courses(all_courses)
     return True
 
-async def update_user_course_async(user_id: str, course_id: str, updates: Dict[str, Any]) -> bool:
+async def update_user_course_async(user_id: str, course_id: str, updates: Dict[str, Any], jwt: Optional[str] = None) -> bool:
     """Update a course belonging to a user (async version)"""
     if USE_SUPABASE:
         try:
-            return await supabase_service.update_course(user_id, course_id, updates)
+            return await supabase_service.update_user_course(user_id, course_id, updates, jwt=jwt)
         except Exception as e:
             print(f"❌ Supabase error, falling back to JSON: {e}")
             # Fallback to JSON
@@ -220,11 +263,11 @@ def delete_user_course(user_id: str, course_id: str) -> bool:
     save_courses(all_courses)
     return True
 
-async def delete_user_course_async(user_id: str, course_id: str) -> bool:
+async def delete_user_course_async(user_id: str, course_id: str, jwt: Optional[str] = None) -> bool:
     """Delete a course belonging to a user (async version)"""
     if USE_SUPABASE:
         try:
-            return await supabase_service.delete_course(user_id, course_id)
+            return await supabase_service.delete_user_course(user_id, course_id, jwt=jwt)
         except Exception as e:
             print(f"❌ Supabase error, falling back to JSON: {e}")
             # Fallback to JSON

@@ -232,6 +232,7 @@ function HomeContent() {
     hasRecoveredProgress
   } = useFileUpload();
   const [savedCourses, setSavedCourses] = useState<SavedCourse[]>([]);
+  const [galleryCourses, setGalleryCourses] = useState<SavedCourse[]>([]);
   const [sortBy, setSortBy] = useState<'date' | 'alphabetical'>('date');
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
@@ -321,7 +322,7 @@ function HomeContent() {
   useEffect(() => {
     const initializeApp = async () => {
       try {
-        await loadSavedCourses();
+        await Promise.all([loadSavedCourses(), loadGalleryCourses()]);
         await restoreStateFromURL();
       } finally {
         setIsInitializing(false);
@@ -341,7 +342,7 @@ function HomeContent() {
   // Load saved courses from the backend
   const loadSavedCourses = async () => {
     try {
-      
+
       const data = await apiRequest<{ courses: SavedCourse[] }>('/api/courses');
       console.log('📚 Loaded courses:', data.courses?.length || 0, 'courses');
       setSavedCourses(data.courses || []);
@@ -358,6 +359,17 @@ function HomeContent() {
     }
   };
 
+  // Load the shared tester gallery (anonymized metadata for all courses)
+  const loadGalleryCourses = async () => {
+    try {
+      const data = await apiRequest<{ courses: SavedCourse[] }>('/api/courses/gallery');
+      setGalleryCourses(data.courses || []);
+    } catch (err) {
+      console.error('Failed to load gallery courses:', err);
+      setGalleryCourses([]);
+    }
+  };
+
   // Enhanced file upload handler is now provided by the hook
 
   // Handle generate course click using enhanced upload hook
@@ -371,7 +383,7 @@ function HomeContent() {
       setCourseData(result.course_data);
       setCurrentCourseId(result.course_id);
       console.log('🔄 Refreshing course list after successful generation');
-      await loadSavedCourses(); // Refresh the saved courses list
+      await Promise.all([loadSavedCourses(), loadGalleryCourses()]);
     }
   };
 
@@ -415,8 +427,8 @@ function HomeContent() {
         setSelectedSubsectionIdx(null);
       }
 
-      // Reload saved courses
-      await loadSavedCourses();
+      // Reload saved courses and gallery
+      await Promise.all([loadSavedCourses(), loadGalleryCourses()]);
     } catch (err: any) {
       setError(err.message);
     }
@@ -1626,36 +1638,44 @@ function HomeContent() {
           </p>
         </div>
 
-        {/* Upload Section */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-8">
-          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 px-8 py-6 border-b border-gray-100">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Generate New Course</h2>
-                <p className="text-gray-600">
-                  Upload one or more PDF files to generate a new course.
-                </p>
-              </div>
-              <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                <svg className="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
-                </svg>
+        {/* Upload Section — hidden when tester quota reached */}
+        {savedCourses.length === 0 ? (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-8">
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 px-8 py-6 border-b border-gray-100">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-900 mb-2">Generate Your Course</h2>
+                  <p className="text-gray-600">
+                    Upload a PDF to create your tester course. Each account can generate one course.
+                  </p>
+                </div>
+                <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                  <svg className="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clipRule="evenodd" />
+                  </svg>
+                </div>
               </div>
             </div>
+
+            <div className="p-8">
+              <FileUpload
+                selectedFiles={selectedFiles}
+                userInstructions={userInstructions}
+                onFileUpload={handleFileSelection}
+                onUserInstructionsChange={handleUserInstructionsChange}
+                onGenerateClick={handleGenerateClick}
+                onFileRemove={handleFileRemove}
+                isLoading={fileUploadLoading}
+              />
+            </div>
           </div>
-          
-          <div className="p-8">
-            <FileUpload
-              selectedFiles={selectedFiles}
-              userInstructions={userInstructions}
-              onFileUpload={handleFileSelection}
-              onUserInstructionsChange={handleUserInstructionsChange}
-              onGenerateClick={handleGenerateClick}
-              onFileRemove={handleFileRemove}
-              isLoading={fileUploadLoading}
-            />
+        ) : (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
+            <p className="text-gray-700">
+              You've used your tester quota (1 course per account). Delete your course below to generate a new one, or explore courses created by other testers.
+            </p>
           </div>
-        </div>
+        )}
 
         {/* Saved Courses Section */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -1770,6 +1790,49 @@ function HomeContent() {
                     </button>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Community Courses — anonymized gallery of courses made by other testers */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mt-8">
+          <div className="bg-gradient-to-r from-indigo-50 to-purple-50 px-8 py-6 border-b border-gray-100">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900 mb-2">Community Courses</h2>
+              <p className="text-gray-600">
+                Browse anonymized courses generated by other testers.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-8">
+            {galleryCourses.filter(c => !savedCourses.some(sc => sc.id === c.id)).length === 0 ? (
+              <p className="text-gray-500 text-center py-6">No other tester courses yet — you're early.</p>
+            ) : (
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {galleryCourses
+                  .filter(c => !savedCourses.some(sc => sc.id === c.id))
+                  .map((course) => (
+                    <div key={course.id} className="bg-gray-50 rounded-xl p-6 border border-gray-200 hover:shadow-md transition-all duration-200 group flex flex-col h-full">
+                      <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center mb-4">
+                        <svg className="w-5 h-5 text-indigo-600" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM7 9a1 1 0 011-1h4a1 1 0 110 2H8a1 1 0 01-1-1zm0 3a1 1 0 011-1h4a1 1 0 110 2H8a1 1 0 01-1-1z" clipRule="evenodd" />
+                        </svg>
+                      </div>
+                      <h3 className="text-lg font-bold text-gray-900 mb-3 line-clamp-2 min-h-[3.5rem]">{course.title}</h3>
+                      <div className="text-sm text-gray-600 mb-4 space-y-1">
+                        <p>{formatDate(course.created_at)}</p>
+                        <p>{course.sections_count} sections • {course.subsections_count} lessons</p>
+                      </div>
+                      <button
+                        onClick={() => loadCourse(course.id)}
+                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 px-4 rounded-lg transition-all duration-200 shadow-sm mt-auto"
+                      >
+                        View Course
+                      </button>
+                    </div>
+                  ))}
               </div>
             )}
           </div>

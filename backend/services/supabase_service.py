@@ -151,6 +151,47 @@ ON course_progress FOR ALL USING (auth.uid()::text = user_id);
             print(f"❌ Error getting user courses: {e}")
             return {"courses": {}}
 
+    async def count_user_courses(self, user_id: str, jwt: Optional[str] = None) -> int:
+        """Count courses belonging to a user (for quota enforcement)"""
+        try:
+            client = self._client_for_jwt(jwt)
+            result = client.table("courses").select("id", count="exact").eq("user_id", user_id).execute()
+            return result.count or 0
+        except Exception as e:
+            print(f"❌ Error counting user courses: {e}")
+            return 0
+
+    async def get_gallery_courses(self, jwt: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Get all courses across all users (anonymized, for shared gallery view)"""
+        try:
+            client = self._client_for_jwt(jwt)
+            result = client.table("courses").select("id,title,created_at,sections_count,subsections_count").order("created_at", desc=True).execute()
+            return result.data or []
+        except Exception as e:
+            print(f"❌ Error getting gallery courses: {e}")
+            return []
+
+    async def get_course_by_id(self, course_id: str, jwt: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Get a course by ID regardless of owner (used for gallery viewing)"""
+        try:
+            client = self._client_for_jwt(jwt)
+            result = client.table("courses").select("*").eq("id", course_id).execute()
+            if result.data:
+                row = result.data[0]
+                return {
+                    "id": row["id"],
+                    "title": row["title"],
+                    "created_at": row["created_at"],
+                    "sections_count": row["sections_count"],
+                    "subsections_count": row["subsections_count"],
+                    "user_id": row["user_id"],
+                    "data": row["data"]
+                }
+            return None
+        except Exception as e:
+            print(f"❌ Error getting course by id: {e}")
+            return None
+
     async def get_user_course(self, user_id: str, course_id: str, jwt: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Get a specific course belonging to a user"""
         try:
@@ -173,7 +214,7 @@ ON course_progress FOR ALL USING (auth.uid()::text = user_id);
             print(f"❌ Error getting user course: {e}")
             return None
 
-    async def update_user_course(self, user_id: str, course_id: str, updates: Dict[str, Any]) -> bool:
+    async def update_user_course(self, user_id: str, course_id: str, updates: Dict[str, Any], jwt: Optional[str] = None) -> bool:
         """Update a course belonging to a user"""
         try:
             # Handle nested updates
@@ -184,22 +225,24 @@ ON course_progress FOR ALL USING (auth.uid()::text = user_id);
                     continue  # This will be handled separately
                 else:
                     update_data[key] = value
-            
-            result = self.supabase.table("courses").update(update_data).eq("user_id", user_id).eq("id", course_id).execute()
+
+            client = self._client_for_jwt(jwt)
+            result = client.table("courses").update(update_data).eq("user_id", user_id).eq("id", course_id).execute()
             return len(result.data) > 0
         except Exception as e:
             print(f"❌ Error updating user course: {e}")
             return False
 
-    async def delete_user_course(self, user_id: str, course_id: str) -> bool:
-        """Delete a course belonging to a user"""
+    async def delete_user_course(self, user_id: str, course_id: str, jwt: Optional[str] = None) -> bool:
+        """Delete a course belonging to a user (requires JWT for RLS)"""
         try:
+            client = self._client_for_jwt(jwt)
             # Also delete related progress data
-            self.supabase.table("user_progress").delete().eq("user_id", user_id).eq("course_id", course_id).execute()
-            self.supabase.table("course_progress").delete().eq("user_id", user_id).eq("course_id", course_id).execute()
-            
+            client.table("user_progress").delete().eq("user_id", user_id).eq("course_id", course_id).execute()
+            client.table("course_progress").delete().eq("user_id", user_id).eq("course_id", course_id).execute()
+
             # Delete the course
-            result = self.supabase.table("courses").delete().eq("user_id", user_id).eq("id", course_id).execute()
+            result = client.table("courses").delete().eq("user_id", user_id).eq("id", course_id).execute()
             return len(result.data) > 0
         except Exception as e:
             print(f"❌ Error deleting user course: {e}")
